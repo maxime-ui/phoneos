@@ -1,192 +1,225 @@
-/* Astéria — générateur d'illustrations SVG procédurales */
+/* Astéria — illustrations d'histoire (SVG procédural).
+ *
+ * OS.art.scene(opts) assemble un décor en couches (ciel, astres, reliefs, forêts, bâtiments,
+ * brume, particules) puis dessine les personnages. Chaque chapitre du Mode Histoire a sa
+ * propre composition, choisie par `opts.art` (voir ART ci-dessous) ; sans `art`, le décor est
+ * déduit de `opts.ground` / `opts.sky` pour rester compatible avec les anciennes données.
+ * Les briques de dessin sont dans js/art/landscape.js et js/art/figures.js. */
 "use strict";
 
 OS.art = (() => {
-  const W = 320, H = 130;
+  const L = Landscape;
+  const W = L.W;
+  const H = L.H;
+  let counter = 0;
 
-  function gradient(id, from, to) {
-    return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
-      `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>` +
-      "</linearGradient></defs>";
+  /* Chaque composition reçoit un contexte et renvoie [arrière-plan, avant-plan] :
+     l'arrière-plan est dessiné avant les personnages, l'avant-plan (herbe, particules,
+     vignettage) par-dessus. */
+  const ART = {
+    "village-aube": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "dawn") + L.sunRays(232, 80, "#ffe2a8", 9) + L.orb(id("o"), 232, 78, 11, "#ffe2a8", "sun") + L.clouds(rng, 5, "#f4b0a0", 22, 30, 0.45);
+      b += L.ridge(rng, 88, 34, "#6a4a78", "mountain") + L.ridge(rng, 98, 20, "#3e3358", "hill");
+      [[26, 30, 24], [62, 26, 22], [102, 34, 26], [248, 30, 24], [286, 26, 22]].forEach(([x, w, h], i) => { b += L.house(x, 106, w, h, "#2b2742", "#4a2f4a", "#ffd27a", i % 2 === 0); });
+      b += L.pines(rng, 108, 7, "#241f3a", 22, 34, 150, 232) + L.ground(rng, 106, "#1d1a30", "#2a2545") + L.fog(rng, 104, "#f4b0a0", 0.28, 5);
+      const f = L.particles(rng, "bird", 4, "#1b1530", 14, 40) + L.particles(rng, "mote", 8, "#ffe2a8", 30, 100) + L.foregroundGrass(rng, "#120f20", 7, 8);
+      return [b, f];
+    },
+    "patrouille-nuit": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "night") + L.stars(rng, 60, 60, true) + L.orb(id("o"), 70, 28, 9, "#dfe6ff", "moon") + L.clouds(rng, 3, "#1c2850", 20, 26, 0.5);
+      b += L.ridge(rng, 84, 28, "#0f1630", "mountain") + L.pines(rng, 100, 16, "#0c1224", 28, 52) + L.pines(rng, 108, 12, "#070b18", 34, 60);
+      for (let i = 0; i < 6; i++) { const x = 10 + rng() * 300, y = 74 + rng() * 22; b += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="0.9" fill="#ff4a4a"/><circle cx="' + (x + 3.2).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="0.9" fill="#ff4a4a"/>'; }
+      b += L.ground(rng, 108, "#070a14", "#0d1426") + L.fog(rng, 102, "#5a6aa0", 0.3, 6);
+      const f = L.particles(rng, "bird", 3, "#05070f", 18, 44) + L.foregroundGrass(rng, "#03050a", 6, 9);
+      return [b, f];
+    },
+    "croix-rodeurs": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "forest") + L.lightBeam(86, 0, 108, 16, "#f4f0b8") + L.lightBeam(206, 0, 108, 12, "#f4f0b8") + L.ridge(rng, 80, 22, "#2a5a45", "hill");
+      b += L.pines(rng, 104, 14, "#1d4a38", 30, 54) + L.pines(rng, 108, 10, "#143a2c", 38, 64);
+      b += L.giantTree(26, 112, 112, "#1a2a20", "#173d2c") + L.giantTree(296, 112, 120, "#1a2a20", "#173d2c");
+      b += '<rect x="203" y="70" width="3.4" height="38" fill="#3a2a1c"/><path d="M190 80 L219 74M190 74 L219 80" stroke="#d8c8a0" stroke-width="1.6"/><path d="M219 74 l-4 -1.6 l1 3.2Z M219 80 l-4 -1.6 l1 3.2Z" fill="#d8c8a0"/>';
+      b += L.ground(rng, 108, "#14291f", "#245c3c");
+      const f = L.particles(rng, "firefly", 14, "#f4f0b8", 40, 104) + L.foregroundGrass(rng, "#0a1a12", 6, 10);
+      return [b, f];
+    },
+    "campement-gortak": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "dawn") + L.orb(id("o"), 250, 74, 10, "#ffb27a", "sun") + L.ridge(rng, 86, 30, "#4a3050", "mountain") + L.pines(rng, 100, 12, "#2a1c34", 24, 40);
+      [[58, 36, 26], [118, 30, 22], [252, 38, 28]].forEach(([x, w, h]) => { b += L.tent(x, 108, w, h, "#3a2828", "#ff9a4a"); });
+      b += L.banner(92, 108, 38, "#8a1f2a", "#e8dcc0") + L.banner(214, 108, 42, "#8a1f2a", "#e8dcc0");
+      [150, 184, 282].forEach((x) => { b += L.torch(x, 108, rng, "#ffb347"); });
+      b += L.ground(rng, 108, "#1c1418", "#2a1c1c") + '<path d="M150 90 q-4 -10 2 -18 q6 -8 -1 -18M184 90 q-4 -10 2 -18" stroke="#5a4a4a" stroke-width="3" fill="none" opacity="0.4" stroke-linecap="round"/>';
+      const f = L.particles(rng, "ember", 18, "#ffb347", 30, 106) + L.foregroundGrass(rng, "#0e0a0c", 8, 7);
+      return [b, f];
+    },
+    "foret-qui-parle": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "nightGreen") + L.stars(rng, 20, 40, false) + L.ridge(rng, 80, 24, "#0b241d", "hill");
+      b += L.pines(rng, 100, 14, "#08201a", 40, 70);
+      [[34, 116], [110, 126], [206, 120], [288, 124]].forEach(([x, h]) => { b += L.giantTree(x, 112, h, "#0c1f19", "#0b2b22", "#9affc8"); });
+      b += L.ground(rng, 108, "#06120e", "#0c2a20") + L.fog(rng, 96, "#7affc8", 0.2, 8) + L.fog(rng, 106, "#7affc8", 0.18, 5);
+      const f = L.particles(rng, "wisp", 12, "#9affc8", 30, 100) + L.foregroundGrass(rng, "#030b08", 6, 11);
+      return [b, f];
+    },
+    "sanctuaire-murmures": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "night") + L.stars(rng, 55, 62, true) + L.orb(id("o"), 238, 30, 12, "#dfe6ff", "moon") + L.ridge(rng, 88, 26, "#12183a", "mountain");
+      b += L.temple(160, 108, 1, "#181f3c", "#e3b23c") + L.columns(30, 108, 3, 18, 44, "#181f3c", true, rng) + L.columns(250, 108, 3, 18, 40, "#181f3c", true, rng);
+      b += L.ground(rng, 108, "#12172b", "#1a2142") + L.rune(160, 112, 62, "#7affd8") + L.fog(rng, 104, "#8aa0ff", 0.22, 6);
+      const f = L.particles(rng, "wisp", 10, "#a8c8ff", 40, 104) + L.foregroundGrass(rng, "#080b18", 8, 6);
+      return [b, f];
+    },
+    "spectre-urnes": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "deep");
+      [[60, 74, 50], [160, 84, 66], [260, 74, 50]].forEach(([x, top, w]) => { b += '<path d="M' + (x - w) + " 130 L" + (x - w) + " " + (top + 30) + " Q" + (x - w) + " " + (top - 14) + " " + x + " " + (top - 22) + " Q" + (x + w) + " " + (top - 14) + " " + (x + w) + " " + (top + 30) + " L" + (x + w) + ' 130Z" fill="#0b1c18" stroke="#14382f" stroke-width="1.4"/>'; });
+      b += L.columns(18, 108, 2, 284, 70, "#0e2520", false, rng);
+      for (let i = 0; i < 7; i++) { const x = 30 + i * 42 + rng() * 14, y = 34 + rng() * 40; b += '<g transform="translate(' + x.toFixed(1) + " " + y.toFixed(1) + ')"><circle r="12" fill="#9affc8" opacity="0.12"/><path d="M-5 -6 L5 -6 L6.4 3 Q0 9 -6.4 3Z" fill="#4a4a46" stroke="#0a1210"/><path d="M-4 -6 Q0 -10 4 -6" fill="#2a2a28"/><path d="M0 -10 q3 -5 0 -10 q-3 -4 1 -8" stroke="#9affc8" stroke-width="1.6" fill="none" opacity="0.85"/></g>'; }
+      b += L.ground(rng, 108, "#0a1512", null) + L.rune(160, 114, 70, "#9affc8") + L.fog(rng, 102, "#7affc8", 0.22, 7);
+      const f = L.particles(rng, "wisp", 12, "#9affc8", 20, 100) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "serment": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "night") + L.stars(rng, 80, 70, true);
+      b += '<g fill="none" stroke-linecap="round"><path d="M0 40 C60 10 120 60 180 30 C230 10 280 40 320 24" stroke="#7affc8" stroke-width="14" opacity="0.10"/><path d="M0 52 C70 24 130 70 190 44 C240 26 290 52 320 38" stroke="#b08aff" stroke-width="10" opacity="0.12"/></g>';
+      b += L.ridge(rng, 92, 22, "#0e1428", "hill") + L.ground(rng, 108, "#101626", "#18203a") + L.rune(160, 112, 90, "#ffd27a");
+      [[70, 98], [108, 92], [160, 88], [212, 92], [250, 98]].forEach(([x, y], i) => { const h = 26 + (i % 2) * 8; b += '<path d="M' + (x - 7) + " " + (y + 8) + " L" + (x - 5) + " " + (y - h) + " L" + (x + 5) + " " + (y - h + 3) + " L" + (x + 7) + " " + (y + 8) + 'Z" fill="#1a2140" stroke="#2c3866"/><path d="M' + x + " " + (y - h + 8) + " l0 12 M" + (x - 2.4) + " " + (y - h + 14) + " l4.8 0" + '" stroke="#ffd27a" stroke-width="1.2"/>' + L.lightBeam(x, 0, y - h, 4, "#ffd27a"); });
+      const f = L.particles(rng, "mote", 16, "#ffe9a0", 20, 104) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "escalier-lave": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "ash") + L.clouds(rng, 5, "#3a1a12", 14, 34, 0.6) + L.ridge(rng, 90, 28, "#2a120c", "mountain");
+      b += L.volcano(210, 108, 190, 88, "#1c0e0a", "#ff7a3c");
+      let steps = "M168 106";
+      for (let i = 0; i < 9; i++) steps += " L" + (178 + (i % 2 ? -14 : 20) + i * 3) + " " + (100 - i * 9) + " L" + (170 + (i % 2 ? 22 : -10) + i * 3) + " " + (95 - i * 9);
+      b += '<path d="' + steps + '" stroke="#5a3a2a" stroke-width="2.2" fill="none" stroke-linejoin="round"/><path d="' + steps + '" stroke="#ffb27a" stroke-width="0.6" fill="none" opacity="0.7"/>';
+      b += L.lavaRiver(rng, 100, "#ff7a3c") + L.ground(rng, 108, "#1d0f0b", null) + '<path d="M0 118 Q60 112 120 120 T240 118 T320 120" stroke="#ff7a3c" stroke-width="1.6" fill="none" opacity="0.8"/>';
+      const f = L.particles(rng, "ember", 28, "#ff9a4a", 10, 110) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "chevalier-cendres": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "ash") + L.orb(id("o"), 70, 60, 10, "#ff8a50", "sun") + L.clouds(rng, 6, "#4a2216", 12, 30, 0.55) + L.ridge(rng, 94, 22, "#26110d", "hill");
+      b += '<g fill="#150b09" stroke="#2c1612" stroke-width="1"><path d="M196 108 L196 52 Q196 36 214 34 Q232 36 232 52 L238 70 L252 68 L254 108Z"/><path d="M200 34 L196 18 L208 28 L214 8 L220 28 L232 18 L228 34Z"/><rect x="206" y="44" width="16" height="3.4" fill="#ff7a3c" opacity="0.85"/><rect x="180" y="54" width="5" height="54"/><path d="M174 56 L183 40 L192 56Z"/></g>';
+      [[40, 36], [104, 28], [284, 34]].forEach(([x, h]) => { b += L.deadTree(x, 108, h, "#1a0e0b"); });
+      b += L.ground(rng, 108, "#241410", "#2e1a14") + L.fog(rng, 104, "#c8603a", 0.2, 6);
+      const f = L.particles(rng, "ash", 40, "#d8c8c0", 0, 120) + L.particles(rng, "ember", 10, "#ff7a3c", 40, 108) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "dragon-cendres": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "ash") + L.sunRays(160, 130, "#ff9a5a", 7, 2.6) + L.clouds(rng, 6, "#5a2a1a", 10, 36, 0.6) + L.ridge(rng, 92, 24, "#1d0e0a", "mountain");
+      b += L.volcano(66, 108, 120, 70, "#170b08", "#ff7a3c") + L.volcano(262, 108, 100, 56, "#170b08", "#ff7a3c");
+      b += ArtFigures.dragon(112, 44, "#140a08") + '<path d="M232 36 Q262 44 280 30" stroke="#ff9a3c" stroke-width="3" fill="none" opacity="0.55"/><circle cx="244" cy="38" r="9" fill="#ff7a3c" opacity="0.28"/>';
+      b += L.ground(rng, 108, "#1a0d09", null) + L.lavaRiver(rng, 106, "#ff7a3c");
+      const f = L.particles(rng, "ember", 30, "#ffb06a", 10, 110) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "vent-sud": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "storm") + L.clouds(rng, 8, "#2a2e48", 8, 42, 0.7) + L.ridge(rng, 94, 22, "#171a2c", "mountain");
+      b += ArtFigures.dragon(26, 52, "#0f1120");
+      [[56, 40], [150, 32], [240, 44], [296, 36]].forEach(([x, h]) => { b += '<g transform="rotate(-10 ' + x + ' 108)">' + L.deadTree(x, 108, h, "#0d0f1c") + "</g>"; });
+      b += L.ground(rng, 108, "#1a1b26", "#232436");
+      let streaks = '<g stroke="#dfe6ff" stroke-linecap="round" fill="none" opacity="0.32">';
+      for (let i = 0; i < 16; i++) { const x = rng() * 300, y = 10 + rng() * 100; streaks += '<path d="M' + x.toFixed(0) + " " + y.toFixed(0) + " q" + (14 + rng() * 22).toFixed(0) + " -3 " + (28 + rng() * 40).toFixed(0) + ' 2" stroke-width="' + (0.5 + rng()).toFixed(1) + '"/>'; }
+      streaks += "</g>";
+      const f = streaks + L.particles(rng, "ash", 40, "#d8d8e8", 0, 120) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "passant-sans-visage": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "night") + L.stars(rng, 36, 50, false) + L.orb(id("o"), 168, 38, 15, "#cfd8f0", "moon") + L.ridge(rng, 90, 18, "#10152a", "hill");
+      b += L.deadTree(44, 108, 50, "#080b16") + L.deadTree(280, 108, 56, "#080b16") + L.deadTree(250, 108, 36, "#080b16");
+      b += L.ground(rng, 108, "#0d0f1a", null) + '<path d="M130 130 L150 108 L176 108 L214 130Z" fill="#1a1f36" opacity="0.7"/>';
+      b += '<g transform="translate(186 108)"><ellipse cy="1" rx="6" ry="1.4" fill="#000" opacity="0.4"/><path d="M-4 0 L-5 -22 Q-5 -30 0 -30 Q5 -30 5 -22 L4 0Z" fill="#070912"/><circle cy="-30" r="3.6" fill="#070912"/><path d="M5 -14 L9 -14 L9 -6 L5 -6Z" fill="#ffd27a"/><circle cx="7" cy="-10" r="9" fill="#ffd27a" opacity="0.18"/></g>';
+      b += '<rect x="102" y="70" width="2.2" height="38" fill="#0a0c16"/><circle cx="103" cy="68" r="14" fill="#ffd27a" opacity="0.16"/><circle cx="103" cy="68" r="3" fill="#ffe9a0"/>';
+      b += L.fog(rng, 100, "#9aa6d0", 0.34, 8) + L.fog(rng, 108, "#9aa6d0", 0.3, 6);
+      const f = L.particles(rng, "mote", 6, "#ffe9a0", 50, 104) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "cendres-prient": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "dusk") + L.orb(id("o"), 160, 76, 14, "#ff9a5a", "sun") + L.clouds(rng, 5, "#6a3a3a", 14, 30, 0.5) + L.ridge(rng, 96, 18, "#2a1620", "hill");
+      b += '<g fill="#150c10" stroke="#2a1820"><path d="M92 108 L92 50 L112 50 L112 30 L128 22 L128 44 L192 44 L192 22 L208 30 L208 50 L228 50 L228 108Z"/><path d="M132 108 L132 62 Q160 40 188 62 L188 108Z" fill="#ffb27a" opacity="0.3" stroke="#ffb27a" stroke-opacity="0.5"/></g><path d="M112 50 L116 40 L122 48 L130 36 L134 50Z" fill="#1a0e12"/>';
+      [134, 160, 186].forEach((x) => { b += '<g transform="translate(' + x + ' 108)"><ellipse cy="1" rx="7" ry="1.6" fill="#000" opacity="0.4"/><path d="M-5 0 L-3 -9 Q-5 -13 0 -14 Q5 -13 3 -9 L5 0Z" fill="#0a0608"/><circle cy="-15" r="2.8" fill="#0a0608"/></g>'; });
+      b += L.deadTree(48, 108, 34, "#1a0e12") + L.deadTree(276, 108, 40, "#1a0e12");
+      b += L.ground(rng, 108, "#1c1014", "#26161a") + L.fog(rng, 104, "#c06a5a", 0.22, 6);
+      const f = L.particles(rng, "ash", 50, "#e8d8d0", 0, 120) + L.particles(rng, "ember", 8, "#ff9a4a", 50, 108) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "golem-serment": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "deep") + L.ridge(rng, 84, 24, "#0a1c16", "hill");
+      b += '<g fill="#0a1a16" stroke="#17332b" stroke-width="1.4"><path d="M92 108 L84 60 L106 46 L132 52 L132 34 L188 34 L188 52 L214 46 L236 60 L228 108Z"/><rect x="140" y="38" width="40" height="26" fill="#0e221c"/></g>';
+      b += '<rect x="148" y="46" width="9" height="5" fill="#6affc0"/><rect x="163" y="46" width="9" height="5" fill="#6affc0"/><rect x="144" y="43" width="17" height="11" fill="#6affc0" opacity="0.2"/><rect x="159" y="43" width="17" height="11" fill="#6affc0" opacity="0.2"/><path d="M152 60 L168 60" stroke="#17332b" stroke-width="3"/><path d="M110 70 L118 90M210 72 L204 94M160 70 L158 100" stroke="#6affc0" stroke-width="1" opacity="0.6"/>';
+      b += L.pines(rng, 104, 12, "#06130f", 38, 70) + L.giantTree(34, 112, 120, "#0a1814", "#0a241c") + L.giantTree(290, 112, 124, "#0a1814", "#0a241c");
+      b += L.ground(rng, 108, "#050e0b", "#0c261d") + L.fog(rng, 100, "#6affc0", 0.18, 8) + L.fog(rng, 108, "#6affc0", 0.16, 5);
+      const f = L.particles(rng, "wisp", 10, "#6affc0", 30, 104) + L.foregroundGrass(rng, "#02080a", 6, 10);
+      return [b, f];
+    },
+    "triade-fer": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "gold") + L.sunRays(160, 70, "#fff0c0", 9) + L.orb(id("o"), 160, 62, 13, "#fff0c0", "sun") + L.ridge(rng, 88, 26, "#6a4a5a", "mountain") + L.ridge(rng, 98, 14, "#3a2a40", "hill");
+      b += L.palisade(30, 290, 108, 22, "#2a2030") + L.tower(40, 108, 20, 52, "#241a2c", "#ffd27a") + L.tower(280, 108, 20, 52, "#241a2c", "#ffd27a");
+      b += '<path d="M138 108 L138 76 Q160 60 182 76 L182 108Z" fill="#0e0a14"/><path d="M138 76 Q160 60 182 76" stroke="#b8a070" stroke-width="2" fill="none"/>' + L.banner(78, 108, 46, "#6a1f2a", "#d8d8e0") + L.banner(236, 108, 46, "#6a1f2a", "#d8d8e0");
+      b += L.ground(rng, 108, "#2a2030", "#3a2c3a");
+      const f = L.particles(rng, "mote", 14, "#fff0c0", 20, 104) + L.foregroundGrass(rng, "#1a1220", 8, 6);
+      return [b, f];
+    },
+    "crateres": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "blood") + L.stars(rng, 24, 40, false) + L.orb(id("o"), 236, 36, 17, "#ff5a3a", "eclipse") + L.clouds(rng, 4, "#4a1010", 18, 28, 0.5) + L.ridge(rng, 94, 34, "#2a0c0c", "mountain");
+      b += '<path d="M-10 108 L20 70 L34 84 L62 56 L84 80 L100 74 L118 108Z M200 108 L224 64 L240 80 L270 50 L296 76 L330 108Z" fill="#1a0808" stroke="#3a1414"/>';
+      [[150, 110, 28], [60, 114, 18], [250, 114, 22]].forEach(([x, y, r]) => { b += '<ellipse cx="' + x + '" cy="' + y + '" rx="' + r + '" ry="' + (r * 0.22) + '" fill="#ff6a3a"/><ellipse cx="' + x + '" cy="' + y + '" rx="' + (r * 1.7) + '" ry="' + (r * 0.5) + '" fill="#ff6a3a" opacity="0.16"/><path d="M' + x + " " + y + " q-4 -10 2 -18 q6 -8 -1 -16" + '" stroke="#8a5a5a" stroke-width="3" fill="none" opacity="0.35" stroke-linecap="round"/>'; });
+      b += L.ground(rng, 108, "#1a0a0a", null) + L.rocks(rng, 112, "#0c0404", 5) + L.fog(rng, 104, "#d24a2a", 0.2, 5);
+      const f = L.particles(rng, "ember", 28, "#ff7a4a", 20, 112) + L.vignette(id("v"));
+      return [b, f];
+    },
+    "epilogue": (c) => {
+      const { rng, id } = c;
+      let b = L.sky(id("s"), "gold") + L.sunRays(160, 96, "#fff0c0", 11, 2.8) + L.stars(rng, 18, 30, false);
+      const dr = [[40, 30], [66, 22], [96, 30], [128, 18], [160, 26], [194, 14], [226, 24], [262, 16], [290, 28]];
+      b += '<path d="' + dr.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ") + '" stroke="#fff0c0" stroke-width="0.7" fill="none" opacity="0.55" stroke-dasharray="2 3"/>';
+      dr.forEach(([x, y]) => { b += artSpark(x, y, 2.6, "#fff6d0", 0.95); });
+      b += L.orb(id("o"), 160, 92, 15, "#fff0c0", "sun") + L.ridge(rng, 92, 22, "#8a5a6a", "hill") + L.temple(160, 108, 0.9, "#3a2f55", "#ffe0a0");
+      b += L.roundTree(40, 108, 38, "#3a2a30", "#3a5a4a") + L.roundTree(282, 108, 42, "#3a2a30", "#3a5a4a") + L.ground(rng, 108, "#2a2442", "#3a3258");
+      const f = L.particles(rng, "mote", 26, "#fff0c0", 10, 108) + L.foregroundGrass(rng, "#1a1530", 8, 6);
+      return [b, f];
+    },
+  };
+
+  // Anciennes données : un décor déduit de `ground`, sinon un paysage générique selon le ciel.
+  const LEGACY = { village: "village-aube", foret: "croix-rodeurs", canopee: "patrouille-nuit", canopee2: "foret-qui-parle", canopee3: "foret-qui-parle", sanctuaire: "sanctuaire-murmures", vulkan: "escalier-lave" };
+
+  function generic(c, opts) {
+    const { rng, id } = c;
+    const skyName = L.SKIES[opts.sky] ? opts.sky : "night";
+    let b = L.sky(id("s"), skyName) + (skyName === "night" ? L.stars(rng, 40, 56, false) : "") + L.orb(id("o"), opts.sunX || 250, 34, 12, L.SKIES[skyName].sun, skyName === "night" ? "moon" : "sun");
+    b += L.ridge(rng, 90, 28, "#232038", "mountain") + L.pines(rng, 108, 10, "#141a22", 26, 46) + L.ground(rng, 108, "#15181f", null);
+    return [b, L.foregroundGrass(rng, "#0a0c10", 8, 7) + L.vignette(id("v"))];
   }
 
-  /* Silhouette simplifiée d'un personnage de classe donnée.
-     evo (0-3) : aura croissante + couronne d'étoiles au rang III. */
-  function silhouette(cls, color, x, groundY, flip, evo) {
-    const dir = flip ? -1 : 1;
-    const y = groundY;
-    const ev = evo || 0;
-    let aura = "";
-    if (ev >= 1) aura += `<ellipse cx="${x}" cy="${y - 32}" rx="13" ry="27" fill="${color}" opacity="0.16"/>`;
-    if (ev >= 2) aura += `<ellipse cx="${x}" cy="${y - 32}" rx="18" ry="33" fill="#ffffff" opacity="0.10"/>`;
-    if (ev >= 3) {
-      aura += `<ellipse cx="${x}" cy="${y - 58}" rx="12" ry="3.5" fill="none" stroke="#e3b23c" stroke-width="1.4" opacity="0.9"/>`
-        + `<circle cx="${x - 10}" cy="${y - 74}" r="1.6" fill="#e3b23c"/>`
-        + `<circle cx="${x}" cy="${y - 79}" r="2" fill="#ffd970"/>`
-        + `<circle cx="${x + 10}" cy="${y - 73}" r="1.4" fill="#e3b23c"/>`;
-    }
-    const open = ev >= 1
-      ? `<g transform="translate(${x} ${y}) scale(1.08) translate(${-x} ${-y})">`
-      : "<g>";
-    let weapon = "";
-    switch (cls) {
-      case "Chevalier":
-        weapon = `<rect x="${x + 14 * dir}" y="${y - 34}" width="3" height="34" fill="${color}"/>
-          <polygon points="${x + 14 * dir},${y - 42} ${x + 12 * dir},${y - 34} ${x + 16 * dir},${y - 34}" fill="${color}"/>
-          <rect x="${x + 10 * dir}" y="${y - 24}" width="4" height="2.5" fill="${color}"/>`;
-        break;
-      case "Mage":
-        weapon = `<line x1="${x + 13 * dir}" y1="${y - 42}" x2="${x + 13 * dir}" y2="${y - 2}" stroke="${color}" stroke-width="2"/>
-          <circle cx="${x + 13 * dir}" cy="${y - 44}" r="4" fill="${color}" opacity="0.9"/>`;
-        break;
-      case "Archer":
-        weapon = `<path d="M ${x + 13 * dir} ${y - 40} Q ${x + 22 * dir} ${y - 22} ${x + 13 * dir} ${y - 4}" stroke="${color}" stroke-width="2" fill="none"/>
-          <line x1="${x + 13 * dir}" y1="${y - 40}" x2="${x + 13 * dir}" y2="${y - 4}" stroke="${color}" stroke-width="1" opacity="0.7"/>`;
-        break;
-      case "Rôdeur":
-        weapon = `<polygon points="${x + 12 * dir},${y - 20} ${x + 19 * dir},${y - 16} ${x + 12 * dir},${y - 13}" fill="${color}"/>
-          <line x1="${x + 12 * dir}" y1="${y - 18}" x2="${x + 12 * dir}" y2="${y - 8}" stroke="${color}" stroke-width="2"/>`;
-        break;
-      case "Berserker":
-        weapon = `<line x1="${x + 14 * dir}" y1="${y - 40}" x2="${x + 14 * dir}" y2="${y - 8}" stroke="${color}" stroke-width="2"/>
-          <path d="M ${x + 14 * dir} ${y - 40} Q ${x + 26 * dir} ${y - 34} ${x + 14 * dir} ${y - 26}" fill="${color}"/>`;
-        break;
-      case "Soigneur":
-        weapon = `<line x1="${x + 12 * dir}" y1="${y - 44}" x2="${x + 12 * dir}" y2="${y - 2}" stroke="${color}" stroke-width="2"/>
-          <circle cx="${x + 12 * dir}" cy="${y - 46}" r="3.5" fill="none" stroke="${color}" stroke-width="1.5"/>
-          <line x1="${x + 12 * dir}" y1="${y - 48.5}" x2="${x + 12 * dir}" y2="${y - 43.5}" stroke="${color}" stroke-width="1.5"/>
-          <line x1="${x + 9.5 * dir}" y1="${y - 46}" x2="${x + 14.5 * dir}" y2="${y - 46}" stroke="${color}" stroke-width="1.5"/>
-          <circle cx="${x - 10 * dir}" cy="${y - 30}" r="4" fill="${color}" opacity="0.35"/>`;
-        break;
-      case "Défenseur":
-        weapon = `<ellipse cx="${x + 12 * dir}" cy="${y - 22}" rx="7" ry="14" fill="${color}" opacity="0.85"/>
-          <ellipse cx="${x + 12 * dir}" cy="${y - 22}" rx="4" ry="9" fill="none" stroke="#0e1420" stroke-width="1" opacity="0.5"/>`;
-        break;
-      case "Tueur":
-        weapon = `<rect x="${x + 15 * dir}" y="${y - 52}" width="5" height="42" fill="${color}" transform="rotate(${6 * dir} ${x + 17 * dir} ${y - 31})"/>
-          <polygon points="${x + 15 * dir},${y - 60} ${x + 12 * dir},${y - 52} ${x + 23 * dir},${y - 52}" fill="${color}"/>
-          <rect x="${x + 11 * dir}" y="${y - 12}" width="13" height="3" fill="${color}"/>`;
-        break;
-      case "Héros":
-        weapon = `<rect x="${x + 13 * dir}" y="${y - 48}" width="3" height="36" fill="${color}" transform="rotate(${10 * dir} ${x + 14 * dir} ${y - 30})"/>
-          <path d="M ${x - 2} ${y - 24} L ${x + 8 * dir} ${y - 10} L ${x - 2} ${y - 4} Z" fill="${color}" opacity="0.55"/>`;
-        break;
-      default:
-        weapon = "";
-    }
-    return `${open}
-      ${aura}
-      <circle cx="${x}" cy="${y - 58}" r="7" fill="${color}"/>
-      <path d="M ${x - 7} ${y - 24} Q ${x - 8} ${y - 50} ${x} ${y - 51} Q ${x + 8} ${y - 50} ${x + 7} ${y - 24} Z" fill="${color}"/>
-      <line x1="${x}" y1="${y - 24}" x2="${x - 5}" y2="${y}" stroke="${color}" stroke-width="4"/>
-      <line x1="${x}" y1="${y - 24}" x2="${x + 5}" y2="${y}" stroke="${color}" stroke-width="4"/>
-      ${weapon}
-    </g>`;
-  }
-
-  /* Décors */
-  function scenery(kind) {
-    switch (kind) {
-      case "village":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#26314a"/>
-          <g fill="#1b2438">
-            <rect x="30" y="80" width="34" height="28"/><polygon points="30,80 47,68 64,80"/>
-            <rect x="90" y="74" width="30" height="34"/><polygon points="90,74 105,62 120,74"/>
-            <rect x="250" y="78" width="36" height="30"/><polygon points="250,78 268,66 286,78"/>
-          </g>
-          <rect x="46" y="90" width="6" height="8" fill="#e3b23c" opacity="0.8"/>
-          <rect x="103" y="86" width="6" height="8" fill="#e3b23c" opacity="0.8"/>`;
-      case "foret":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#1c2a24"/>
-          <g fill="#16241f">
-            <polygon points="20,${H - 10} 34,56 48,${H - 10}"/>
-            <polygon points="60,${H - 10} 78,44 96,${H - 10}"/>
-            <polygon points="220,${H - 10} 240,40 260,${H - 10}"/>
-            <polygon points="270,${H - 10} 288,52 306,${H - 10}"/>
-          </g>`;
-      case "canopee":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#141f1b"/>
-          <g fill="#101a16">
-            <polygon points="10,${H - 8} 30,34 50,${H - 8}"/>
-            <polygon points="70,${H - 8} 92,26 114,${H - 8}"/>
-            <polygon points="200,${H - 8} 224,22 248,${H - 8}"/>
-            <polygon points="265,${H - 8} 288,30 311,${H - 8}"/>
-          </g>`;
-      case "canopee2":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#101a17"/>
-          <g fill="#0c1512">
-            <polygon points="24,${H - 8} 46,20 68,${H - 8}"/>
-            <polygon points="100,${H - 8} 124,14 148,${H - 8}"/>
-            <polygon points="180,${H - 8} 206,16 232,${H - 8}"/>
-            <polygon points="260,${H - 8} 284,22 308,${H - 8}"/>
-          </g>`;
-      case "canopee3":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#0d1613"/>
-          <g fill="#091310">
-            <polygon points="14,${H - 8} 36,18 58,${H - 8}"/>
-            <polygon points="120,${H - 8} 144,10 168,${H - 8}"/>
-            <polygon points="220,${H - 8} 244,12 268,${H - 8}"/>
-            <polygon points="288,${H - 8} 306,16 324,${H - 8}"/>
-          </g>`;
-      case "sanctuaire":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#20263d"/>
-          <g fill="#171d33">
-            <rect x="120" y="40" width="80" height="68"/>
-            <polygon points="120,40 160,18 200,40"/>
-            <rect x="30" y="60" width="14" height="48"/><rect x="276" y="60" width="14" height="48"/>
-          </g>
-          <ellipse cx="160" cy="56" rx="10" ry="14" fill="#e3b23c" opacity="0.25"/>`;
-      case "vulkan":
-        return `<rect x="0" y="${H - 22}" width="${W}" height="22" fill="#2b1a14"/>
-          <g fill="#1c100c">
-            <polygon points="40,${H - 20} 90,36 140,${H - 20}"/>
-            <polygon points="180,${H - 20} 240,44 300,${H - 20}"/>
-          </g>
-          <ellipse cx="90" cy="40" rx="6" ry="3" fill="#ff9f43"/>
-          <ellipse cx="240" cy="48" rx="7" ry="3.5" fill="#ff6b6b" opacity="0.9"/>`;
-      default:
-        return "";
-    }
-  }
-
-  function dragon(x, y, color) {
-    return `<g fill="${color || "#5c3b2e"}">
-      <path d="M ${x} ${y} Q ${x + 26} ${y - 26} ${x + 58} ${y - 16} Q ${x + 84} ${y - 24} ${x + 104} ${y - 6} Q ${x + 76} ${y + 4} ${x + 50} ${y - 2} Q ${x + 22} ${y + 10} ${x} ${y} Z"/>
-      <path d="M ${x + 104} ${y - 6} L ${x + 122} ${y - 24} L ${x + 118} ${y - 10} L ${x + 134} ${y - 16} L ${x + 112} ${y + 4} Z"/>
-      <polygon points="${x + 30},${y - 22} ${x + 38},${y - 34} ${x + 44},${y - 20}" fill="${color || "#5c3b2e"}"/>
-      <circle cx="${x + 112}" cy="${y - 14}" r="2.4" fill="#ffb347"/>
-    </g>`;
-  }
-
-  /* Scène : ciel + décor + acteurs */
   function scene(opts) {
-    const skies = {
-      dawn: ["#7c6a9e", "#2a2440", "#f4a15d"],
-      forest: ["#3d5a45", "#15221b", "#c4e59a"],
-      night: ["#232b4d", "#0b0f1c", "#aeb6d8"],
-      ash: ["#4a3226", "#160e0a", "#ff8c5a"],
-    };
-    const [top, bottom, sunColor] = skies[opts.sky || "night"];
-    const gid = "sky" + Math.random().toString(36).slice(2, 8);
-    let out = `<svg class="story-art" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">`;
-    out += gradient(gid, top, bottom);
-    out += `<rect width="${W}" height="${H}" fill="url(#${gid})"/>`;
-    out += `<circle cx="${opts.sunX || 250}" cy="34" r="16" fill="${sunColor}" opacity="0.65"/>`;
-    if (opts.stars) {
-      out += '<g fill="#dfe6f5">';
-      for (let i = 0; i < 26; i++) {
-        out += `<circle cx="${Math.floor(Math.random() * W)}" cy="${Math.floor(Math.random() * 55)}" r="${Math.random() * 0.9 + 0.4}" opacity="${(Math.random() * 0.7 + 0.3).toFixed(2)}"/>`;
-      }
-      out += "</g>";
-    }
-    out += scenery(opts.ground || "");
-    (opts.actors || []).forEach((a) => {
-      out += silhouette(a.cls, a.color, a.x, H - 20, a.flip, a.evo);
-    });
-    if (opts.dragon) out += dragon(opts.dragon[0], opts.dragon[1], opts.dragonColor);
-    out += "</svg>";
+    const o = opts || {};
+    const name = o.art && ART[o.art] ? o.art : LEGACY[o.ground] || "";
+    const seed = "scene|" + (name || o.sky || "x") + "|" + (o.sunX || 0);
+    const rng = artRng(seed);
+    const n = ++counter;
+    const c = { rng, id: (k) => "sc" + n + k };
+    const [back, front] = name ? ART[name](c) : generic(c, o);
+    let out = '<svg class="story-art" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">';
+    out += back;
+    if (o.dragon && !(name === "dragon-cendres" || name === "vent-sud")) out += ArtFigures.dragon(o.dragon[0], o.dragon[1], o.dragonColor);
+    (o.actors || []).forEach((a) => { out += ArtFigures.silhouette(a.cls, a.color, a.x, H - 20, a.flip, a.evo); });
+    out += front + "</svg>";
     return out;
   }
 
-  return { scene, silhouette, dragon };
+  return { scene, silhouette: ArtFigures.silhouette, dragon: ArtFigures.dragon, recipes: Object.keys(ART) };
 })();

@@ -1,17 +1,18 @@
 /* Test de stress Astéria : batailles aléatoires longues (mode infini + quêtes) */
-const fs = require("fs");
-const path = require("path");
-const { JSDOM } = require("/tmp/node_modules/jsdom");
+const { JSDOM } = require("jsdom");
+const { buildHtml } = require("./helpers/load-game");
 
-const root = "/workspace/phoneos";
-let html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const scripts = ["js/os.js", "js/sfx.js", "js/svgart.js", "js/apps/asteria.js", "js/apps/heroes.js", "js/apps/settings.js", "js/apps/trophies.js", "js/main.js"];
-scripts.forEach((file) => {
-  const code = fs.readFileSync(path.join(root, file), "utf8");
-  html = html.replace('<script src="' + file + '"></script>', "<script>" + code.replace(/<\/script>/g, "<\\/script>") + "</script>");
+const html = buildHtml();
+
+const dom = new JSDOM(html, {
+  runScripts: "dangerously",
+  url: "http://localhost/",
+  pretendToBeVisual: true,
+  beforeParse(window) {
+    // OS.openApp() appelle scrollTo pendant l'initialisation ; jsdom ne l'implémente pas.
+    window.scrollTo = () => {};
+  },
 });
-
-const dom = new JSDOM(html, { runScripts: "dangerously", url: "http://localhost/", pretendToBeVisual: true });
 const { window } = dom;
 const { document } = dom.window;
 
@@ -77,42 +78,69 @@ setTimeout(() => {
     } catch (e) { errors.push("ult " + i + ": " + e.message); break; }
   }
 
-  // Boss du Mode Histoire : forcer la progression et enchaîner les tentatives
+  // Boss du Mode Histoire : on traverse le chapitre 4 « Le chef de guerre Gortak »
+  // (dialogues -> escarmouche -> dialogues -> boss) en suivant l'interface comme un joueur :
+  // combat en cours -> on joue ; écran de résultat -> Continuer / Réessayer ; bouton de combat
+  // -> on l'affronte ; sinon -> « Suivant ». Le test exige d'avoir réellement atteint le boss.
   let bossTurns = 0;
+  let storyFights = 0;
+  let bossReached = false;
+  let chapterEnded = false;
+  const bossBattle = () => document.querySelector(".battle") && !document.querySelector(".battle-result");
+  const actionButton = (pattern) => [...document.querySelectorAll(".battle-actions button")].find((b) => pattern.test(b.textContent));
   try {
-    window.localStorage.setItem("phoneos:asteria-story", JSON.stringify({ done: 3, music: false }));
+    // Clé de sauvegarde v2 (SAVE_PREFIX "asteria-v2" dans js/asteria/state.js) : 3 chapitres terminés,
+    // le chapitre 4 est donc déverrouillé.
+    window.localStorage.setItem("phoneos:asteria-v2-story", JSON.stringify({ done: 3, music: false, diff: "facile", cleared: [] }));
     window.eval("OS").closeApp();
-    for (let attempt = 0; attempt < 4; attempt++) {
-      OSref().openApp("asteria");
-      const storyTab = [...document.querySelectorAll(".gacha-tabs button")].find((b) => b.textContent === "Histoire");
-      storyTab.click();
-      const chapter4 = [...document.querySelectorAll(".story-chapter")].find((b) => b.textContent.includes("Gortak"));
-      if (chapter4) chapter4.click();
-      for (let i = 0; i < 3; i++) { const next = [...document.querySelectorAll(".story-next")].pop(); if (next) next.click(); }
-      const bossBtn = document.querySelector(".story-boss");
-      if (bossBtn) bossBtn.click();
-      if (!document.querySelector(".battle")) continue;
-      for (let i = 0; i < 40 && document.querySelector(".battle") && !document.querySelector(".battle-result"); i++) {
+    OSref().openApp("asteria");
+    [...document.querySelectorAll(".gacha-tabs button")].find((b) => b.textContent === "Histoire").click();
+    const chapter4 = [...document.querySelectorAll(".story-chapter")].find((b) => b.textContent.includes("Gortak"));
+    if (!chapter4) throw new Error("chapitre « Gortak » introuvable ou verrouillé");
+    chapter4.click();
+
+    for (let guard = 0; guard < 400 && !chapterEnded; guard++) {
+      if (bossBattle()) {
+        const ult = [...document.querySelectorAll(".battle-actions .pull-btn")].find((b) => !b.classList.contains("disabled"));
+        if (ult) ult.click();
         const card = document.querySelector(".hand-card");
         if (card) { card.dispatchEvent(new window.MouseEvent("click", { bubbles: true })); bossTurns++; }
-        const ult = [...document.querySelectorAll(".battle-actions .pull-btn")].find((b) => !b.classList.contains("disabled"));
-        if (ult) ult.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        continue;
       }
+      // Écran de fin de chapitre (boss vaincu) : porte lui aussi la classe .battle-result.
+      if (/CHAPITRE TERMINÉ|FIN DE L'HISTOIRE/.test(document.getElementById("app-body").textContent)) { chapterEnded = true; break; }
       if (document.querySelector(".battle-result")) {
-        const retry = [...document.querySelectorAll(".battle-actions button")].find((b) => b.textContent.includes("Réessayer"));
-        const cont = [...document.querySelectorAll(".battle-actions button")].find((b) => b.textContent.includes("Continuer"));
-        if (retry) retry.click();
-        else if (cont) { cont.click(); bossTurns += 2; }
+        // Victoire : « Poursuivre le niveau ▸ » (escarmouche) ou « Continuer l'histoire ▸ » (boss) ; défaite : « Réessayer ».
+        const cont = actionButton(/Poursuivre|Continuer/);
+        const retry = actionButton(/Réessayer/);
+        if (cont) cont.click(); else if (retry) retry.click(); else break;
+        continue;
       }
+      const fightBtn = document.querySelector(".story-boss");
+      if (fightBtn) {
+        if (/boss/i.test(fightBtn.textContent)) bossReached = true;
+        storyFights++;
+        fightBtn.click();
+        continue;
+      }
+      const next = document.querySelector(".story-next");
+      if (next) { next.click(); continue; }
+      break;
     }
   } catch (e) { errors.push("story boss: " + e.message); }
 
   console.log("batailles lancées :", battles);
   console.log("étage max atteint :", maxFloorSeen);
   console.log("ultimes déclenchées :", ults);
-  console.log("tours contre le boss d'histoire :", bossTurns);
+  console.log("combats d'histoire lancés (escarmouche + boss) :", storyFights);
+  console.log("boss du chapitre atteint :", bossReached);
+  console.log("tours joués dans les combats d'histoire :", bossTurns);
+  console.log("chapitre terminé (boss vaincu) :", chapterEnded);
   console.log("erreurs JS :", errors.length ? errors.slice(0, 5).join(" | ") : "0");
-  const ok = errors.length === 0 && battles > 5 && maxFloorSeen >= 3 && ults > 0 && bossTurns > 10;
+  // Critères : aucune erreur JS ; plusieurs batailles et étages d'Infini ; ultimes déclenchés ;
+  // chapitre d'histoire traversé de bout en bout (escarmouche + boss joués, chapitre terminé).
+  const ok = errors.length === 0 && battles > 5 && maxFloorSeen >= 3 && ults > 0 &&
+    bossReached && chapterEnded && storyFights >= 2 && bossTurns >= 3;
   console.log(ok ? "STRESS TEST : VALIDE" : "STRESS TEST : ÉCHEC");
   process.exit(ok ? 0 : 1);
 }, 2600);

@@ -9,14 +9,7 @@ OS.registerApp({
   render(body) {
     body.classList.add("padend");
 
-    const BANNERS = [
-      { name: "Bannière du Chemin", color: "#2f7a4f" },
-      { name: "Bannière des Trois Volontaires", color: "#2f5f8f" },
-      { name: "Bannière du Serment", color: "#a06a2c" },
-      { name: "Bannière de la Caldeira", color: "#8c2f39" },
-      { name: "Bannière du Dragon Rouge", color: "#d33b2f" },
-    ];
-    const BOSS_IDX = [1, 3, 6, 9, 11];
+    // BANNERS et BOSS_IDX (js/data/story.js) et bannerSvg (js/asteria/helpers.js) sont partagés.
     const DIFFS = ["Facile", "Moyen", "Difficile", "Impossible", "Enfer", "Enfer+"];
 
     const story = OS.store.get("asteria-v2-story", {});
@@ -25,15 +18,6 @@ OS.registerApp({
     const beaten = story.bossBeaten || {};
     const infiniteBest = OS.store.get("asteria-v2-infinite-best", 0);
     const graalOwned = !!owned.graal;
-
-    function bannerSvg(color, dim) {
-      return '<svg class="mini-banner" viewBox="0 0 40 56" preserveAspectRatio="xMidYMid meet">' +
-        '<path d="M6 2 H34 V44 L20 34 L6 44 Z" fill="' + color + '" opacity="' + (dim ? "0.28" : "1") + '"/>' +
-        '<path d="M6 2 H34 V44 L20 34 L6 44 Z" fill="none" stroke="#0e1322"/>' +
-        '<rect x="6" y="8" width="28" height="3" fill="#e3b23c" opacity="' + (dim ? "0.15" : "0.85") + '"/>' +
-        '<circle cx="20" cy="20" r="5.5" fill="#e3b23c" opacity="' + (dim ? "0.15" : "0.9") + '"/>' +
-        '</svg>';
-    }
 
     const wrap = document.createElement("div");
     wrap.className = "trophies";
@@ -54,7 +38,7 @@ OS.registerApp({
       if (unlocked) unlockedCount++;
       const slot = document.createElement("div");
       slot.className = "banner-slot" + (unlocked ? " unlocked" : " locked");
-      slot.innerHTML = bannerSvg(bn.color, !unlocked) + "<span>" + (unlocked ? bn.name : "Bannière scellée") + "</span>";
+      slot.innerHTML = bannerSvg(bn.color, !unlocked) + "<span>" + escapeHtml(unlocked ? bn.name : "Bannière scellée") + "</span>";
       shelf.appendChild(slot);
     });
     wrap.appendChild(shelf);
@@ -72,7 +56,7 @@ OS.registerApp({
       const lvl = beaten[i] || 0;
       const line = document.createElement("div");
       line.className = "trophies-record" + (lvl === DIFFS.length ? " top" : "");
-      line.innerHTML = "<b>Chapitre " + (i + 1) + "</b> — " + (lvl ? DIFFS[Math.min(lvl - 1, DIFFS.length - 1)] : "<i>jamais vaincu</i>");
+      line.innerHTML = "<b>Chapitre " + (i + 1) + "</b> — " + (lvl ? escapeHtml(DIFFS[Math.min(lvl - 1, DIFFS.length - 1)]) : "<i>jamais vaincu</i>");
       rec.appendChild(line);
     });
     const infLine = document.createElement("div");

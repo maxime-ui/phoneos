@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Astéria — Galerie des illustrations</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0d1220; color: #dfe6f5; font: 14px/1.4 system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; background: rgba(10,14,28,.94); border-bottom: 1px solid #25304d; }
+    header h1 { font-size: 1.05rem; margin: 0 10px 0 0; color: #e3b23c; }
+    header a, header select { color: #dfe6f5; background: #18213a; border: 1px solid #2c3a60; border-radius: 8px; padding: 5px 10px; text-decoration: none; font: inherit; }
+    section { padding: 8px 16px 24px; }
+    h2 { font-size: 1rem; color: #9fb0d8; margin: 18px 0 10px; scroll-margin-top: 64px; }
+    .grid { display: grid; gap: 12px; }
+    .heroes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .enemies { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+    .scenes { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+    figure { margin: 0; background: #131a2e; border: 1px solid #25304d; border-radius: 10px; overflow: hidden; }
+    figure svg { display: block; width: 100%; height: auto; }
+    figcaption { padding: 6px 9px 8px; font-size: .82rem; }
+    figcaption small { display: block; opacity: .6; }
+    .SS { border-color: #ff8c5a; } .SSR { border-color: #e3b23c; } .SR { border-color: #4f9eff; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚔ Astéria — Galerie</h1>
+    <a href="index.html">← Jouer</a>
+    <label>Classe <select id="f-cls"><option value="">toutes</option></select></label>
+    <label>Rareté <select id="f-rar"><option value="">toutes</option><option>SS</option><option>SSR</option><option>SR</option><option>R</option></select></label>
+  </header>
+  <section><h2 id="t-heroes"></h2><div class="grid heroes" id="heroes"></div></section>
+  <section><h2 id="t-enemies"></h2><div class="grid enemies" id="enemies"></div></section>
+  <section><h2 id="t-scenes"></h2><div class="grid scenes" id="scenes"></div></section>
+
+  <!-- Même code que le jeu : toute modification des illustrations se voit ici aussitôt. -->
+  <script>const OS = {};</script>
+  <script src="js/data/config.js"></script>
+  <script src="js/data/enemies.js"></script>
+  <script src="js/data/units.js"></script>
+  <script src="js/data/story.js"></script>
+  <script src="js/asteria/helpers.js"></script>
+  <script src="js/art/kit.js"></script>
+  <script src="js/art/landscape.js"></script>
+  <script src="js/art/figures.js"></script>
+  <script src="js/svgart.js"></script>
+  <script src="js/art/hero-portraits.js"></script>
+  <script src="js/art/enemy-portraits.js"></script>
+  <script>
+    "use strict";
+    const RAR = ["R", "SR", "SSR", "SS"];
+    const $ = (id) => document.getElementById(id);
+    const fig = (svg, title, sub, cls) => '<figure class="' + (cls || "") + '">' + svg + "<figcaption>" + escapeHtml(title) + (sub ? "<small>" + escapeHtml(sub) + "</small>" : "") + "</figcaption></figure>";
+
+    [...new Set(UNITS.map((u) => u.cls))].forEach((c) => { $("f-cls").insertAdjacentHTML("beforeend", "<option>" + escapeHtml(c) + "</option>"); });
+
+    function renderHeroes() {
+      const cls = $("f-cls").value, rar = $("f-rar").value;
+      const list = UNITS.filter((u) => (!cls || u.cls === cls) && (!rar || RAR[u.r - 1] === rar));
+      $("t-heroes").textContent = "Héros — " + list.length + " / " + UNITS.length;
+      $("heroes").innerHTML = list.map((u) => fig(heroPortraitMarkup(u.id), u.name, u.cls + " · " + RAR[u.r - 1], RAR[u.r - 1])).join("");
+    }
+    $("f-cls").onchange = renderHeroes;
+    $("f-rar").onchange = renderHeroes;
+    renderHeroes();
+
+    const seen = new Set();
+    const enemies = [];
+    const add = (type, name, sub) => { const k = name; if (!seen.has(k)) { seen.add(k); enemies.push([type, name, sub]); } };
+    Object.keys(ENEMY_TYPES).forEach((t) => add(t, t, "archétype"));
+    STORY.forEach((c) => c.events.forEach((e) => { if (e.boss) add(e.boss.type, e.boss.name, "boss d'histoire"); }));
+    RAID_PHASES.forEach((r) => add(r.type, r.name, "raid"));
+    ENEMY_NAMES.forEach((n) => add("Brute", n, "ennemi"));
+    $("t-enemies").textContent = "Ennemis et boss — " + enemies.length;
+    $("enemies").innerHTML = enemies.map(([t, n, sub]) => fig(enemyPortraitMarkup(t, n), n, sub)).join("");
+
+    $("t-scenes").textContent = "Scènes du Mode Histoire — " + STORY.length + " chapitres";
+    $("scenes").innerHTML = STORY.map((c, i) => fig(OS.art.scene(c.scene), (i + 1) + ". " + c.title, c.act)).join("");
+  </script>
+</body>
+</html>

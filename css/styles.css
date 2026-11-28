@@ -721,11 +721,12 @@ body.cb .rb-score { color: #0fb3a3; }
 .battle-enemy-art strong { color:#f2e7d2; font-family:serif; font-size:1.05rem; }
 .battle-enemy-art span { color:#b6a4df; font-size:.82rem; }
 .story-chapter { display:flex; align-items:stretch; gap:10px; overflow:hidden; padding:7px; }
-.story-chapter-art { flex:0 0 94px; height:68px; overflow:hidden; border-radius:8px; background:#111827; }
-.story-chapter-art img { width:100%; height:100%; object-fit:cover; }
+/* Bannière du chapitre : hauteur proportionnelle à la largeur pour montrer l'illustration. */
+.story-chapter-art { flex:0 0 clamp(96px, 20vw, 170px); height:clamp(96px, 20vw, 170px); overflow:hidden; border-radius:8px; background:#111827; }
+.story-chapter-art svg { display:block; width:100%; height:100%; }
 .story-chapter-copy { display:flex; flex:1; flex-direction:column; justify-content:center; gap:5px; text-align:left; }
 .story-chapter-copy small { opacity:.75; }
-@media(max-width:380px) { .battle-enemy-art img { width:82px; height:92px; } .story-chapter-art { flex-basis:76px; height:60px; } }
+@media(max-width:380px) { .battle-enemy-art img { width:82px; height:92px; } }
 
 
 /* Reliquaire : icônes d'équipement */

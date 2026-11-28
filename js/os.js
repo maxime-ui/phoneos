@@ -141,7 +141,11 @@ const OS = (() => {
       const btn = document.createElement("button");
       btn.className = "top-tab";
       btn.dataset.app = app.id;
-      btn.innerHTML = `<span class="glyph" style="--icon-bg:${app.color}">${app.icon}</span>${app.name}`;
+      const glyph = document.createElement("span");
+      glyph.className = "glyph";
+      glyph.style.setProperty("--icon-bg", app.color);
+      glyph.textContent = app.icon;
+      btn.append(glyph, document.createTextNode(app.name));
       btn.addEventListener("click", () => openApp(app.id));
       nav.appendChild(btn);
     });

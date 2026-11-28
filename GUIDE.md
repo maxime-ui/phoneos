@@ -290,5 +290,5 @@ compétiteurs — affichée dans la Salle des trophées.
 - 100 % HTML/CSS/JS vanilla, aucune dépendance runtime.
 - Sauvegarde locale (`phoneos:*` dans localStorage) : Astéria, Histoire, Raid,
   missions, meilleur étage, Réglages.
-- Tests : `npm run check:syntax` puis `npm test` (test de fumée jsdom) — voir le README.
+- Tests : `npm run check` puis `npm run test:all` (test de fumée et test de stress, sous jsdom) — voir le README.
 - Données partagées pour les apps : `OS.asteriaData`.

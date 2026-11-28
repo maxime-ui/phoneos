@@ -41,13 +41,13 @@ OS.registerApp({
       const head = document.createElement("div");
       head.className = "sheet-head";
       head.innerHTML =
-        '<span class="tag-chip" style="background:' + rar.color + '">' + rar.label + "</span>" +
-        '<span class="unit-name sheet-name">' + u.name + " " + "★".repeat(evo) + "</span>";
+        '<span class="tag-chip" style="background:' + escapeHtml(rar.color) + '">' + escapeHtml(rar.label) + "</span>" +
+        '<span class="unit-name sheet-name">' + escapeHtml(u.name) + " " + "★".repeat(evo) + "</span>";
       panel.appendChild(head);
 
       const cls = document.createElement("div");
       cls.className = "sheet-line";
-      cls.innerHTML = "<b>" + u.cls + "</b> — " + (D.CLASS_BONUS[u.cls] || "");
+      cls.innerHTML = "<b>" + escapeHtml(u.cls) + "</b> — " + escapeHtml(D.CLASS_BONUS[u.cls] || "");
       panel.appendChild(cls);
 
       const cards = document.createElement("div");
@@ -73,7 +73,7 @@ OS.registerApp({
       } else {
         stats.innerHTML =
           "<b>ATK " + u.atk + " · PV " + u.hp + "</b><br>" +
-          "<small>Non invoqué — cherchez ce héros via le portail de classe " + u.cls + " (onglet Invoquer de l'Astéria)</small>";
+          "<small>Non invoqué — cherchez ce héros via le portail de classe " + escapeHtml(u.cls) + " (onglet Invoquer de l'Astéria)</small>";
       }
       panel.appendChild(stats);
 
@@ -82,7 +82,7 @@ OS.registerApp({
         if (worn.length) {
           const w = document.createElement("div");
           w.className = "sheet-line";
-          w.innerHTML = "<small>💎 Reliques portées : " + worn.map((k) => D.RELICS[k].name).join(" · ") + "</small>";
+          w.innerHTML = "<small>💎 Reliques portées : " + worn.map((k) => escapeHtml(D.RELICS[k].name)).join(" · ") + "</small>";
           panel.appendChild(w);
         }
       }
@@ -91,7 +91,7 @@ OS.registerApp({
       if (sk) {
         const s = document.createElement("div");
         s.className = "sheet-line";
-        s.innerHTML = "<b>✦ Compétence : " + sk[0] + "</b><br>" + sk[1];
+        s.innerHTML = "<b>✦ Compétence : " + escapeHtml(sk[0]) + "</b><br>" + escapeHtml(sk[1]);
         panel.appendChild(s);
       }
 
@@ -99,7 +99,7 @@ OS.registerApp({
       if (pa) {
         const s = document.createElement("div");
         s.className = "sheet-line";
-        s.innerHTML = "<b>✧ Passif : " + pa[0] + "</b><br>" + pa[1];
+        s.innerHTML = "<b>✧ Passif : " + escapeHtml(pa[0]) + "</b><br>" + escapeHtml(pa[1]);
         panel.appendChild(s);
       }
 
@@ -107,14 +107,14 @@ OS.registerApp({
         const labels = D.evoSkillLabelsOf(u, evo);
         const ev = document.createElement("div");
         ev.className = "sheet-line";
-        ev.innerHTML = "<b>Éveils &amp; talents</b><br>" + (labels.length ? labels.join("<br>") : "Aucun éveil — évoluez ★ dans la Forge (onglet Équipe de l'Astéria)");
+        ev.innerHTML = "<b>Éveils &amp; talents</b><br>" + (labels.length ? labels.map(escapeHtml).join("<br>") : "Aucun éveil — évoluez ★ dans la Forge (onglet Équipe de l'Astéria)");
         panel.appendChild(ev);
         if (evo < 4 && D.EVO_REQ[u.r]) {
           const req = evo === 3 ? { [D.matKeyOf(u.cls)]: D.EVO4_REQ[u.r] } : D.EVO_REQ[u.r][evo] || {};
           const reqTxt = Object.keys(req).map((k) => req[k] + "× " + D.LOOT[k].name).join(" + ");
           const nxt = document.createElement("div");
           nxt.className = "sheet-line";
-          nxt.innerHTML = "<small>Évolution suivante : " + "★".repeat(evo) + "→ " + "★".repeat(evo + 1) + " · " + (reqTxt || "—") + "</small>";
+          nxt.innerHTML = "<small>Évolution suivante : " + "★".repeat(evo) + "→ " + "★".repeat(evo + 1) + " · " + escapeHtml(reqTxt || "—") + "</small>";
           panel.appendChild(nxt);
         }
       } else if (id === "graal") {
@@ -151,8 +151,8 @@ OS.registerApp({
         card.className = "unit-card r" + u.r + (owned ? "" : " locked");
         card.innerHTML =
           '<div class="unit-portrait">' + D.heroPortraitMarkup(u.id) + '</div>' +
-          '<div class="unit-name">' + u.name + " " + "★".repeat(sv.evo[u.id] || 0) + "</div>" +
-          '<span class="unit-cls">' + u.cls + " · " + (D.RARITY[u.r] ? D.RARITY[u.r].label : "R") + "</span>";
+          '<div class="unit-name">' + escapeHtml(u.name) + " " + "★".repeat(sv.evo[u.id] || 0) + "</div>" +
+          '<span class="unit-cls">' + escapeHtml(u.cls) + " · " + escapeHtml(D.RARITY[u.r] ? D.RARITY[u.r].label : "R") + "</span>";
         card.addEventListener("click", () => {
           OS.sfx.play("ui");
           showSheet(u.id);

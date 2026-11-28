@@ -1,13 +1,10 @@
-/* Test de fumée PhoneOS sous jsdom */
+/* Test de fumée Astéria sous jsdom */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM } = require("jsdom");
 
-const root = path.resolve(__dirname, "..");
-let html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const { root, buildHtml, unitIds: readUnitIds } = require("./helpers/load-game");
 
-// Inline chaque <script src> pour que les bindings globaux partagent la portée,
-// comme le font de vraies balises script dans un navigateur.
 // Vérification statique du pack d'illustrations livré avec Astéria 2.0.
 const artFiles = [
   "assets/asteria/heroes/roster.svg",
@@ -63,11 +60,8 @@ artFiles.forEach((file) => {
   const svg = fs.readFileSync(fullPath, "utf8");
   if (!/<svg\b/.test(svg) || !/<\/svg>\s*$/.test(svg)) throw new Error("SVG invalide : " + file);
 });
-const scripts = ["js/os.js", "js/sfx.js", "js/svgart.js", "js/apps/asteria.js", "js/apps/heroes.js", "js/apps/settings.js", "js/apps/trophies.js", "js/main.js"];
-
 // Seed save Astéria : toutes les unités SAUF le Graal + équipe avec Soigneur (doit précéder tous les scripts)
-const unitsBlock = fs.readFileSync(path.join(root, "js/apps/asteria.js"), "utf8").match(/UNITS\s*=\s*\[([\s\S]*?)\n    \];/)[1];
-const unitIds = [...unitsBlock.matchAll(/\{ id: "([^"]+)"/g)].map((m) => m[1]);
+const unitIds = readUnitIds();
 const heroSprite = fs.readFileSync(path.join(root, "assets/asteria/heroes/roster.svg"), "utf8");
 const enemySprite = fs.readFileSync(path.join(root, "assets/asteria/enemies/bestiary.svg"), "utf8");
 unitIds.forEach((id) => {
@@ -82,13 +76,12 @@ unitIds.forEach((id) => {
 const ownedAll = {};
 unitIds.forEach((id) => { if (id !== "graal") ownedAll[id] = 1; });
 const seedSave = { schemaVersion: 2, quartz: 300, owned: ownedAll, team: ["bron", "edele", "nerys"] };
-html = html.replace('<script src="js/os.js">',
-  '<script>localStorage.setItem("phoneos:event-debug", JSON.stringify("fortune"));localStorage.setItem("phoneos:asteria", JSON.stringify({quartz:99999}));localStorage.setItem("phoneos:asteria-v2", ' + JSON.stringify(JSON.stringify(seedSave)) + ');</script>\n<script src="js/os.js">');
-scripts.forEach((file) => {
-  const code = fs.readFileSync(path.join(root, file), "utf8");
-  const inline = "<script>" + code.replace(/<\/script>/g, "<\\/script>") + "<\/script>";
-  html = html.replace('<script src="' + file + '"></script>', inline);
-});
+// Les scripts de index.html sont inlinés (bindings globaux partagés, comme dans un navigateur) ;
+// la sauvegarde de départ est exécutée avant le premier script du jeu.
+const preamble = 'localStorage.setItem("phoneos:event-debug", JSON.stringify("fortune"));' +
+  'localStorage.setItem("phoneos:asteria", JSON.stringify({quartz:99999}));' +
+  'localStorage.setItem("phoneos:asteria-v2", ' + JSON.stringify(JSON.stringify(seedSave)) + ');';
+const html = buildHtml(preamble);
 
 const dom = new JSDOM(html, {
   runScripts: "dangerously",
@@ -152,6 +145,30 @@ setTimeout(() => {
   const rosterPortraits = [...document.querySelectorAll(".roster .unit-card .unit-portrait .hero-art")];
   check("un portrait SVG personnalisé pour chaque héros du roster", rosterPortraits.length === unitIds.length - 1 && rosterPortraits.every((portrait) => portrait.tagName.toLowerCase() === "svg" && !!portrait.getAttribute("data-portrait-id")));
   check("portraits héros réellement distincts (dessins et identifiants)", new Set(rosterPortraits.map((portrait) => portrait.outerHTML)).size === rosterPortraits.length);
+
+  // ---- Illustrations : héros, ennemis et scènes d'histoire ----
+  {
+    const w = (expr) => window.eval(expr);
+    const sizes = w("UNITS.map((u) => heroPortraitMarkup(u.id).length)");
+    check("portraits héros : tous différents, légers (< 12 Ko) et sans identifiant SVG en double", sizes.every((n) => n < 12000) && w("UNITS.map((u) => heroPortraitMarkup(u.id)).every((m) => { const ids = [...m.matchAll(/ id=\"([^\"]+)\"/g)].map((x) => x[1]); return new Set(ids).size === ids.length; })"));
+    check("portraits héros : les rares (SSR/SS) sont plus ornés que les R", w("(() => { const avg = (r) => { const l = UNITS.filter((u) => u.r === r).map((u) => heroPortraitMarkup(u.id).length); return l.reduce((a, b) => a + b, 0) / l.length; }; return avg(3) > avg(1); })()"));
+    check("héros : détails tirés du nom (poussin, sablier, dragon, flammes)", w("HeroArt.themesOf('Piou-Bleu','piou').chick && HeroArt.themesOf('Sablier','sablier').time && HeroArt.themesOf('Kairo, l\\'enfant des dragons','kairo').dragon && HeroArt.themesOf('Enzo le Pyromane','enzo').flameHair"));
+    check("héros : un même héros donne toujours le même dessin", w("heroPortraitMarkup('gauvin') === heroPortraitMarkup('gauvin')"));
+
+    const types = w("Object.keys(ENEMY_TYPES)");
+    check("ennemis : 13 archétypes au dessin distinct", types.length === 13 && new Set(types.map((t) => w("enemyPortraitMarkup(" + JSON.stringify(t) + ", " + JSON.stringify(t) + ")"))).size === 13);
+    check("ennemis : un nom reconnu impose sa créature quel que soit le type", w("EnemyArt.kindOf('Oracle','Dragon des cendres') === 'dragon' && EnemyArt.kindOf('Muraille','La triade de fer') === 'triad' && EnemyArt.kindOf('Sorcier','Cœur du dragon') === 'dragonHeart' && EnemyArt.kindOf('Brute','Chevalier déchu') === 'rustCaptain' && EnemyArt.kindOf('Brute','Gortak, chef de guerre') === 'warlord' && EnemyArt.kindOf('Golem','Meute d\\'ombre') === 'wolf'"));
+    check("ennemis : toutes les combinaisons nom × type sont distinctes", w("(() => { const set = new Set(); let n = 0; ENEMY_NAMES.forEach((name) => Object.keys(ENEMY_TYPES).forEach((t) => { set.add(enemyPortraitMarkup(t, name)); n++; })); return set.size === n; })()"));
+    check("ennemis : les boss d'histoire et de raid ont chacun leur portrait", w("(() => { const set = new Set(); let n = 0; STORY.forEach((c) => c.events.forEach((e) => { if (e.boss) { set.add(enemyPortraitMarkup(e.boss.type, e.boss.name)); n++; } })); RAID_PHASES.forEach((r) => { set.add(enemyPortraitMarkup(r.type, r.name)); n++; }); return set.size === n && n >= 14; })()"));
+
+    const arts = w("STORY.map((c) => c.scene.art)");
+    check("histoire : chaque chapitre a sa propre composition connue du moteur", arts.length === 18 && new Set(arts).size === 18 && arts.every((a) => w("OS.art.recipes").includes(a)));
+    check("histoire : 18 illustrations réellement différentes (hors identifiants)", new Set(arts.map((a) => w("OS.art.scene({ art: " + JSON.stringify(a) + " })").replace(/sc\d+/g, ""))).size === 18);
+    check("histoire : décor déterministe (même chapitre, même dessin)", w("OS.art.scene({ art: 'serment' }).replace(/sc\\d+/g, '') === OS.art.scene({ art: 'serment' }).replace(/sc\\d+/g, '')"));
+    check("histoire : anciennes données (sans art) toujours dessinées", w("OS.art.scene({ sky: 'dawn', ground: 'village', actors: [] })").includes("<svg") && w("OS.art.scene({ sky: 'night' })").includes("<svg"));
+    check("histoire : aucune coordonnée aberrante dans les scènes (NaN, texte concaténé)", arts.every((a) => !/NaN|undefined|\d\.\d+\.\d/.test(w("OS.art.scene({ art: " + JSON.stringify(a) + ", actors: [{cls:'Mage',color:'#88a',x:100}] })"))));
+    check("histoire : miniatures de la liste = un dessin par chapitre", document.querySelectorAll(".story-chapter-art svg").length === 0 || document.querySelectorAll(".story-chapter-art svg").length === 18);
+  }
   const artApi = window.eval("OS").asteriaData;
   const allHeroArt = artApi.UNITS.map((unit) => artApi.heroPortraitMarkup(unit.id));
   const enemyTypes = Object.keys(artApi.ENEMY_TYPES);
@@ -285,11 +302,27 @@ setTimeout(() => {
   const saveRec = JSON.parse(window.localStorage.getItem("phoneos:asteria-v2"));
   check("recyclage : doublon consommé et matériau de classe crédité", saveRec.owned.tilia === 2 && saveRec.loot.mat_Mage === 2);
 
-  // Collection : 113 héros, le Graal grisé, récompense de complétion réclamable
+  // Collection : les 133 héros, le Graal grisé, récompense de complétion réclamable
   const colTab = [...document.querySelectorAll(".gacha-tabs button")].find((b) => b.textContent === "Collection");
   check("onglet Collection présent", !!colTab);
   colTab.click();
   check("collection affiche les " + unitIds.length + " héros", document.querySelectorAll(".col-grid .unit-card").length === unitIds.length);
+  // Durcissement XSS : un nom contenant du HTML doit s'afficher comme texte, jamais être interprété.
+  const esc = window.eval("escapeHtml");
+  check("escapeHtml neutralise & < > \" ' (et null / nombres)", esc('<img src="x" onerror="a()">&\'') === "&lt;img src=&quot;x&quot; onerror=&quot;a()&quot;&gt;&amp;&#39;" && esc(null) === "" && esc(42) === "42");
+  {
+    const trap = '<img src="trap.png" onerror="window.__xss=1">';
+    const owned = window.eval("UNITS").find((u) => u.id !== "graal");   // carte possédée (unitCard)
+    const locked = window.eval("UNITS").find((u) => u.id === "graal");  // carte verrouillée (collection)
+    const saved = [owned.name, locked.name];
+    owned.name = trap;
+    locked.name = trap;
+    colTab.click();
+    check("nom piégé : aucun élément <img> injecté dans la collection", document.querySelectorAll('.col-grid img[src="trap.png"]').length === 0 && window.__xss === undefined);
+    check("nom piégé : affiché comme texte littéral (carte possédée et carte verrouillée)", [...document.querySelectorAll(".col-grid .unit-name")].filter((n) => n.textContent.includes(trap)).length === 2);
+    [owned.name, locked.name] = saved;
+    colTab.click();
+  }
   const collectionPortraits = [...document.querySelectorAll(".col-grid .unit-card .hero-art")];
   check("chaque carte de héros possède son portrait SVG unique", collectionPortraits.length === unitIds.length && collectionPortraits.every((portrait) => portrait.tagName.toLowerCase() === "svg" && !!portrait.getAttribute("data-portrait-id")) && new Set(collectionPortraits.map((portrait) => portrait.outerHTML)).size === collectionPortraits.length);
   check("Graal non possédé grisé", document.querySelectorAll(".col-grid .unit-card.locked").length === 1 && document.body.textContent.includes("Astrée, Héritière des braises"));
